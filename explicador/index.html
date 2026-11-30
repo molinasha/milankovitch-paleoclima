@@ -1,0 +1,585 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ciclos de Milankovitch</title>
+<style>
+:root {
+  color-scheme: light;
+  --surface-0: #f4f3f0; --surface-1: #fcfcfb; --border: #dedcd6; --grid: #e9e7e2;
+  --text-primary: #0b0b0b; --text-secondary: #52514e; --text-muted: #7a7973;
+  --s1: #2a78d6;  /* forzamiento orbital (modelo) */
+  --s2: #eb6834;  /* registros observados */
+  --s3: #1baf7a;
+  --neutral: #b9b7b0; --hl: #0b0b0b;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --surface-0: #121211; --surface-1: #1a1a19; --border: #33322f; --grid: #2a2a28;
+    --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #8e8d86;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --neutral: #55544f; --hl: #ffffff;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface-0: #121211; --surface-1: #1a1a19; --border: #33322f; --grid: #2a2a28;
+  --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #8e8d86;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --neutral: #55544f; --hl: #ffffff;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--surface-0); color: var(--text-primary); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1180px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 24px; margin: 0 0 4px; }
+.lede { color: var(--text-secondary); margin: 0 0 14px; max-width: 80ch; }
+.pasos { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.pasos button { font-size: 13px; padding: 5px 10px; }
+.pasos button.on { background: var(--text-primary); color: var(--surface-0); border-color: var(--text-primary); }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; position: sticky; top: 0; z-index: 5; }
+button { font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface-0); color: var(--text-primary); cursor: pointer; }
+button:hover { border-color: var(--text-muted); }
+button.primary { background: var(--s1); border-color: var(--s1); color: #fff; }
+.slider { display: flex; align-items: center; gap: 8px; flex: 1 1 260px; }
+.slider input { flex: 1; accent-color: var(--s1); min-width: 0; }
+.stats { display: flex; flex-wrap: wrap; gap: 4px 18px; font-variant-numeric: tabular-nums; font-size: 14px; color: var(--text-secondary); }
+.stats b { color: var(--text-primary); font-weight: 600; }
+.story { background: var(--surface-1); border: 1px solid var(--border); border-left: 4px solid var(--s1); border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; min-height: 76px; }
+.story h2 { font-size: 15px; margin: 0 0 2px; }
+.story p { margin: 0; color: var(--text-secondary); }
+.story .eq { margin-top: 8px; font-family: "Cambria Math", "STIX Two Math", Georgia, serif; font-size: 16px; color: var(--text-primary); overflow-x: auto; }
+.grid { display: grid; grid-template-columns: 1fr 1.5fr 1fr; gap: 14px; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px 14px; min-width: 0; position: relative; }
+.card h3 { font-size: 14px; margin: 0; }
+.card .sub { font-size: 13px; color: var(--text-muted); margin: 0 0 8px; }
+.card.bloqueado > *:not(.candado) { opacity: .18; pointer-events: none; }
+.candado { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; text-align: center; padding: 20px; color: var(--text-muted); font-size: 14px; }
+.card.bloqueado .candado { display: flex; }
+.candado span { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; max-width: 32ch; }
+canvas.tres { aspect-ratio: 1 / 1; touch-action: none; cursor: grab; image-rendering: auto; }
+canvas { width: 100%; height: auto; display: block; border-radius: 4px; image-rendering: pixelated; cursor: crosshair; }
+.ramp { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
+.ramp span.bar { flex: 1; height: 8px; border-radius: 4px; }
+svg { width: 100%; height: auto; display: block; overflow: visible; }
+svg text { fill: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+svg text.ink { fill: var(--text-secondary); }
+.axis { stroke: var(--border); }
+.gridline { stroke: var(--grid); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--text-secondary); margin-top: 6px; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -2px; }
+.legend i.line { height: 3px; border-radius: 2px; vertical-align: 3px; }
+.legend i.dash { height: 0; border-top: 2px dashed var(--text-muted); border-radius: 0; vertical-align: 3px; }
+.row2 { display: grid; grid-template-columns: 1fr 1.2fr; gap: 14px; margin-top: 14px; }
+.row3 { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; margin-top: 14px; }
+.terms dt { font-weight: 600; margin-top: 8px; }
+.terms dd { margin: 0; color: var(--text-secondary); }
+table.check { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 13.5px; margin-top: 8px; }
+table.check th { text-align: left; color: var(--text-muted); font-weight: 500; font-size: 12px; padding: 3px 6px; border-bottom: 1px solid var(--border); }
+table.check td { padding: 3px 6px; border-bottom: 1px solid var(--grid); }
+table.check td.num { text-align: right; }
+table.check th.num { text-align: right; }
+table.check .fuerte { font-weight: 700; }
+.tog { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--text-secondary); margin: 4px 0 8px; align-items: center; }
+.tog label { cursor: pointer; white-space: nowrap; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; padding: 3px 9px; font-size: 13px; }
+.seg button.on { background: var(--text-primary); color: var(--surface-0); }
+.tip { position: fixed; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 6px 9px; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.18); display: none; z-index: 10; font-variant-numeric: tabular-nums; }
+.hint { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+.nota { font-size: 13px; color: var(--text-secondary); margin: 8px 0 0; }
+@media (max-width: 900px) { .grid, .row2, .row3 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Ciclos de Milankovitch y el clima del pasado</h1>
+  <p class="lede">La órbita de la Tierra cambia de forma, de inclinación y de orientación con periodos de ~100, 41 y 23 mil años. Aquí se calcula, con los parámetros orbitales reales de los últimos 800 000 años, cuánta luz llega en verano a 65 °N, y se compara con el hielo (LR04) y la temperatura de la Antártida (EPICA). Al final se baja al Último Máximo Glacial en Mesoamérica, con las capas de la práctica. Avanza por los pasos y mueve el tiempo.</p>
+
+  <div class="pasos" id="pasos"></div>
+
+  <div class="controls">
+    <button id="play" class="primary">▶ Recorrer el tiempo</button>
+    <button id="reset">↺ Hoy</button>
+    <div class="slider"><label for="ctl">Hace</label><input id="ctl" type="range" min="0" max="800" step="1" value="0"><span id="ctlv" style="min-width:7ch;font-variant-numeric:tabular-nums">0 ka</span></div>
+    <div class="stats">
+      <span>excentricidad <b id="m-e">0</b></span>
+      <span>inclinación <b id="m-o">0</b></span>
+      <span>insolación 21-jun 65 °N <b id="m-q">0</b></span>
+    </div>
+  </div>
+
+  <div class="story"><h2 id="st-h"></h2><p id="st-p"></p><div class="eq" id="st-eq"></div></div>
+
+  <div class="grid">
+    <div class="card">
+      <h3>1 · La órbita y el eje</h3>
+      <p class="sub">arrastra para girar; doble clic alterna la vista desde arriba</p>
+      <canvas id="v1" class="tres" role="img" aria-label="Órbita de la Tierra en 3D, con el Sol, el eje inclinado y el paralelo 65 norte"></canvas>
+      <div class="tog" style="margin:6px 0 2px"><button id="vuelta">▶ Dar la vuelta al Sol</button><span class="hint" style="margin:0">el eje no cambia de dirección: por eso hay estaciones</span></div>
+      <svg id="v1b" viewBox="0 0 300 152" role="img" aria-label="Inclinación del eje y latitud 65 norte en el solsticio de junio"></svg>
+      <div class="legend"><span><i class="line" style="background:var(--s1)"></i>órbita en el tiempo elegido</span><span><i class="dash"></i>hoy</span><span><i style="background:var(--s1)"></i>paralelo 65 °N</span></div>
+    </div>
+    <div class="card">
+      <h3>2 · 800 000 años de órbita y de clima</h3>
+      <p class="sub">cada franja comparte el eje de tiempo; la línea vertical es el momento elegido</p>
+      <svg id="v2" viewBox="0 0 520 420" role="img" aria-label="Series de tiempo orbitales y paleoclimáticas"></svg>
+      <div class="legend"><span><i class="line" style="background:var(--s1)"></i>forzamiento orbital (calculado)</span><span><i class="line" style="background:var(--s2)"></i>registro observado</span></div>
+      <p class="hint">Pasa el cursor para leer los valores; haz clic para fijar ese momento.</p>
+    </div>
+    <div class="card">
+      <h3>3 · La luz que llega a 65 °N durante el año</h3>
+      <p class="sub">insolación diaria media en lo alto de la atmósfera (W/m²)</p>
+      <svg id="v3" viewBox="0 0 300 260" role="img" aria-label="Insolación a 65 norte a lo largo del año"></svg>
+      <div class="legend"><span><i class="line" style="background:var(--s1)"></i>momento elegido</span><span><i class="dash"></i>hoy</span></div>
+      <div class="tog" id="congelar" style="margin-top:8px"><span>Mantener como hoy:</span>
+        <label><input type="checkbox" data-k="e"> excentricidad</label>
+        <label><input type="checkbox" data-k="o"> inclinación</label>
+        <label><input type="checkbox" data-k="w"> precesión</label></div>
+      <p class="hint">Pasa el cursor sobre la curva: la Tierra se marca en la órbita en esa fecha.</p>
+    </div>
+  </div>
+
+  <div class="row2">
+    <div class="card" id="c-espectro" data-desde="5">
+      <div class="candado"><span>Se abre en el paso 5: ¿el clima tiene los mismos ritmos que la órbita?</span></div>
+      <h3>La condición: ¿los registros laten al ritmo de la órbita?</h3>
+      <p class="sub">periodograma de cada serie (0–800 ka); potencia relativa a su propio máximo</p>
+      <svg id="v4" viewBox="0 0 460 210" role="img" aria-label="Periodograma de la insolación y de los registros"></svg>
+      <div class="legend"><span><i class="line" style="background:var(--s1)"></i>insolación 65 °N</span><span><i class="line" style="background:var(--s2)"></i>hielo (δ¹⁸O, LR04)</span><span><i class="line" style="background:var(--s3)"></i>temperatura Antártida (EPICA)</span></div>
+      <table class="check" id="tabla-espectro"></table>
+    </div>
+    <div class="card" id="c-mapa" data-desde="6">
+      <div class="candado"><span>Se abre en el paso 6: el Último Máximo Glacial en Mesoamérica.</span></div>
+      <h3>Mesoamérica en el Último Máximo Glacial (~21 ka)</h3>
+      <p class="sub">PaleoClim 1.0, 10′ (~18 km): las capas de la práctica</p>
+      <div class="tog">
+        <span class="seg" id="seg-var"><button data-v="t" class="on">Temperatura</button><button data-v="p">Precipitación</button></span>
+        <span class="seg" id="seg-capa"><button data-v="hoy">Presente</button><button data-v="lgm">LGM</button><button data-v="d" class="on">Cambio</button></span>
+      </div>
+      <canvas id="mapa" width="540" height="330"></canvas>
+      <div class="ramp" id="rampa"></div>
+      <table class="check" id="tabla-productos"></table>
+    </div>
+  </div>
+
+  <div class="row3">
+    <div class="card">
+      <h3>Términos</h3>
+      <dl class="terms">
+        <dt>Excentricidad (<i>eccentricity</i>, e)</dt><dd>Qué tan alargada es la órbita: 0 es un círculo. Hoy 0.017; en 800 ka va de 0.001 a 0.05. Cambia la distancia al Sol a lo largo del año, no el plano de la órbita.</dd>
+        <dt>Oblicuidad o inclinación (<i>obliquity</i>, ε)</dt><dd>Ángulo entre el eje de rotación y la perpendicular a la órbita. Hoy 23.44°; oscila entre ~22.0 y 24.5° cada 41 ka. Más inclinación = veranos más fuertes en latitudes altas.</dd>
+        <dt>Precesión (<i>climatic precession</i>, e·sen ϖ)</dt><dd>El eje gira como un trompo y la fecha del perihelio se corre por el calendario (~23 y 19 ka). Hoy el perihelio cae el 3 de enero: el verano del norte ocurre lejos del Sol.</dd>
+        <dt>Insolación (<i>insolation</i>)</dt><dd>Energía solar que llega a lo alto de la atmósfera en una latitud y fecha. Milankovitch propuso que lo decisivo es el verano a ~65 °N: si no derrite la nieve del invierno, el hielo crece.</dd>
+        <dt>δ¹⁸O bentónico</dt><dd>Proporción de oxígeno pesado en conchas de foraminíferos del fondo marino. Más alto = más hielo en los continentes y océano más frío. LR04 es el promedio de 57 núcleos.</dd>
+        <dt>LGM (<i>Last Glacial Maximum</i>)</dt><dd>El momento de más hielo del último ciclo, ~23–19 ka. En LR04, el δ¹⁸O máximo de los últimos 30 ka cae a los 18 ka.</dd>
+        <dt>Periodograma</dt><dd>Descompone una serie en ciclos y dice cuánta varianza tiene cada periodo. Un pico a 41 ka significa que la serie sube y baja cada 41 000 años.</dd>
+        <dt>Delta (presente − LGM)</dt><dd>La resta de la práctica: positivo = hoy hay más (más cálido o más lluvioso) que en el LGM.</dd>
+      </dl>
+    </div>
+    <div class="card">
+      <h3>Simplificaciones y fuentes</h3>
+      <p class="nota">La insolación se calcula aquí con la fórmula de Berger (1978) para el día del solsticio, con S₀ = 1361 W/m² y los parámetros orbitales de Berger y Loutre (1991) cada 1 ka; los cálculos publicados usan promedios mensuales o calórico-estacionales, que dan números algo distintos pero los mismos ritmos. Es luz en lo alto de la atmósfera: no incluye nubes, albedo ni CO₂, que son justamente las retroalimentaciones que amplifican el ciclo. Los registros se interpolaron a pasos de 1 ka. El dibujo de la órbita exagera la excentricidad ×10.</p>
+      <p class="nota">Datos: Berger y Loutre (1991), <i>Quat. Sci. Rev.</i> 10:297; Lisiecki y Raymo (2005), <i>Paleoceanography</i> 20:PA1003; Jouzel et al. (2007), <i>Science</i> 317:793; Brown et al. (2018), PaleoClim, <i>Sci. Data</i> 5:180254; Fick y Hijmans (2017), WorldClim 2.1; Karger et al. (2023), CHELSA-TraCE21k, <i>Clim. Past</i> 19:439. Contexto: Hays, Imbrie y Shackleton (1976), <i>Science</i> 194:1121; Hodell et al. (2008), <i>Quat. Sci. Rev.</i> 27:1152; Ramírez-Barahona y Eguiarte (2013), <i>Ecol. Evol.</i> 3:3216.</p>
+      <p class="hint">Basado en las prácticas 2 y 3 de Macroecología 2026, Escuela de Biología, USAC.</p>
+    </div>
+  </div>
+</main>
+<div class="tip" id="tip"></div>
+
+<script src="datos.js"></script>
+<script>
+// ===== Utilidades =====
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const ORANGES = ["#fff3e3", "#fdd0a2", "#fdae6b", "#f16913", "#c4410a", "#7f2704"];
+const BLUES = ["#eef4fc", "#c6dbf3", "#8fb8e8", "#4f8fd9", "#2a6bc0", "#173f78"];
+const hex = (h) => [1, 3, 5].map((o) => parseInt(h.slice(o, o + 2), 16));
+function rampAt(stops, t) { t = Math.min(1, Math.max(0, t)); const x = t * (stops.length - 1), i = Math.min(stops.length - 2, Math.floor(x)), f = x - i; const a = hex(stops[i]), b = hex(stops[i + 1]); return a.map((v, q) => Math.round(v + (b[q] - v) * f)); }
+const DIVERG_TO = [...BLUES.slice().reverse(), "#f7f7f5", ...ORANGES.slice(1)]; // − azul · 0 blanco · + naranja
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
+const fmt = (v, d = 2) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(d);
+const num = (v, d = 0) => v.toLocaleString("es-GT", { minimumFractionDigits: d, maximumFractionDigits: d });
+const tip = document.getElementById("tip");
+function showTip(ev, html) { tip.innerHTML = html; tip.style.display = "block"; const w = tip.offsetWidth; tip.style.left = Math.min(innerWidth - w - 8, ev.clientX + 14) + "px"; tip.style.top = ev.clientY + 14 + "px"; }
+function hideTip() { tip.style.display = "none"; }
+function svgPoint(svg, ev) { const p = svg.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); }
+
+// ===== 1. Modelo: datos reales + insolación de Berger (1978) =====
+const S = window.DATOS.series, M = window.DATOS.mapa;
+const N = S.t.length, T_MAX = N - 1, RAD = Math.PI / 180, S0 = 1361, LAT = 65;
+const HOY = { e: S.ecc[0], o: S.obl[0], w: S.omega[0] };
+const congelado = { e: false, o: false, w: false };
+const params = (t) => ({ e: congelado.e ? HOY.e : S.ecc[t], o: congelado.o ? HOY.o : S.obl[t], w: congelado.w ? HOY.w : S.omega[t] });
+// Insolación diaria media (W/m²) a latitud phi y longitud solar verdadera lam (0 = equinoccio de marzo, 90 = solsticio de junio).
+function insol(phi, lam, p) {
+  const d = Math.asin(Math.sin(p.o * RAD) * Math.sin(lam * RAD)), f = phi * RAD;
+  const c = -Math.tan(f) * Math.tan(d), H0 = c >= 1 ? 0 : c <= -1 ? Math.PI : Math.acos(c);
+  const rho = (1 + p.e * Math.cos((lam - p.w - 180) * RAD)) ** 2 / (1 - p.e * p.e) ** 2;
+  return (S0 / Math.PI) * rho * (H0 * Math.sin(f) * Math.sin(d) + Math.cos(f) * Math.cos(d) * Math.sin(H0));
+}
+let Q = [];
+const recalcQ = () => { Q = S.t.map((t) => insol(LAT, 90, params(t))); };
+recalcQ();
+const precIdx = (t) => { const p = params(t); return p.e * Math.sin(p.w * RAD); };
+
+// Periodograma (DFT directa) en periodos de 10 a 130 ka.
+const PERIODOS = []; for (let P = 10; P <= 130; P += 0.5) PERIODOS.push(P);
+function espectro(x) {
+  const m = mean(x), out = PERIODOS.map((P) => { let re = 0, im = 0; for (let i = 0; i < x.length; i++) { const a = (2 * Math.PI * i) / P; re += (x[i] - m) * Math.cos(a); im += (x[i] - m) * Math.sin(a); } return (re * re + im * im) / x.length; });
+  const mx = Math.max(...out); return out.map((v) => v / mx);
+}
+const ESP_REG = { d18o: espectro(S.d18o), dT: espectro(S.dT) };
+let ESP_Q = espectro(Q);
+const OBJETIVOS = [{ P: 100, n: "excentricidad" }, { P: 41, n: "inclinación" }, { P: 23, n: "precesión" }, { P: 19, n: "precesión" }];
+const potenciaEn = (esp, P) => Math.max(...PERIODOS.map((p, i) => (Math.abs(p - P) <= P * 0.08 ? esp[i] : 0)));
+
+// Mapa: celdas válidas
+const CELDAS = [];
+for (let k = 0; k < M.nf * M.nc; k++) if (M.t0[k] !== null) CELDAS.push(k);
+const dPC_T = CELDAS.map((k) => M.t0[k] - M.tl[k]), dPC_P = CELDAS.map((k) => M.p0[k] - M.pl[k]);
+const frac = (a) => a.filter((v) => v > 0).length / a.length;
+
+// ===== 2. Pasos =====
+const PASOS = ["0 · Hoy", "1 · Excentricidad", "2 · Inclinación", "3 · Precesión", "4 · Insolación", "5 · El registro", "6 · LGM en Mesoamérica", "7 · Explorar"];
+const state = { paso: 0, t: 0, hoverLam: null, mapVar: "t", mapCapa: "d" };
+
+// ===== 3. Vistas =====
+// --- Vista 1: órbita en 3D (canvas, sin librerías). Arrastrar = girar la cámara. ---
+// Mundo: plano de la órbita = x-y, z = norte de la eclíptica, Sol en el origen, 1 = distancia media.
+// La Tierra está en la longitud heliocéntrica θ = λ + 180; su eje apunta a (0, sen ε, cos ε),
+// fijo en el espacio, de modo que en el solsticio de junio (λ = 90) el polo norte mira al Sol.
+const v1 = document.getElementById("v1"), EXAG = 10, ER = 0.24;
+const cam = { yaw: -1.2, pitch: -1.05, vyaw: 0, vpitch: 0, dist: 4.2 };
+const cam0 = { yaw: cam.yaw, pitch: cam.pitch };
+let lamTierra = 90, anim3d = 0;
+const rotZ = ([x, y, z], a) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a), z];
+const rotX = ([x, y, z], a) => [x, y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)];
+const vista = (v) => rotX(rotZ(v, cam.yaw), cam.pitch);
+const inversa = (v) => rotZ(rotX(v, -cam.pitch), -cam.yaw);
+let W1 = 300, F1 = 300;
+function proyectar(v) { const [x, y, z] = vista(v), d = cam.dist - z, s = F1 / d; return [W1 / 2 + x * s, W1 / 2 - y * s - W1 * 0.06, d, s]; }
+const posOrb = (lam, e, w) => { const th = (lam + 180) * RAD, r = (1 - e * e) / (1 + e * Math.cos(th - w * RAD)); return [r * Math.cos(th), r * Math.sin(th), 0]; };
+const off = document.createElement("canvas");
+function tamano3d() { const dpr = Math.min(2, devicePixelRatio || 1), w = v1.clientWidth || 300; v1.width = Math.round(w * dpr); v1.height = Math.round(w * dpr); W1 = v1.width; F1 = W1 * 1.22; }
+function linea3d(ctx, pts, color, ancho, guion) {
+  ctx.beginPath(); pts.forEach((p, i) => { const [x, y] = proyectar(p); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+  ctx.strokeStyle = color; ctx.lineWidth = ancho; ctx.setLineDash(guion || []); ctx.stroke(); ctx.setLineDash([]);
+}
+function texto3d(ctx, p, txt, color, dy = 0, peso = 400) { const [x, y] = proyectar(p); ctx.font = `${peso} ${Math.round(W1 / 26)}px system-ui, sans-serif`; ctx.fillStyle = color; ctx.textAlign = "center"; ctx.fillText(txt, x, y + dy); }
+function dibujarTierra(ctx, P, eje, p) {
+  const [cx, cy, , s] = proyectar(P), r = Math.max(4, ER * s), n = Math.ceil(2 * r) + 2;
+  off.width = n; off.height = n; const octx = off.getContext("2d"), img = octx.createImageData(n, n), D = img.data;
+  const sol = (() => { const m = Math.hypot(...P); return P.map((c) => -c / m); })();
+  const u0 = (() => { const c = [eje[1] * 0 - eje[2] * 0, eje[2] * 1 - eje[0] * 0, eje[0] * 0 - eje[1] * 1]; const m = Math.hypot(...c); return c.map((x) => x / m); })(); // eje × x̂ (referencia de meridianos)
+  const v0 = [eje[1] * u0[2] - eje[2] * u0[1], eje[2] * u0[0] - eje[0] * u0[2], eje[0] * u0[1] - eje[1] * u0[0]];
+  const a65 = hex(css("--s1"));
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const nx = (i + 0.5 - n / 2) / r, ny = -(j + 0.5 - n / 2) / r, q = nx * nx + ny * ny, k = 4 * (j * n + i);
+    if (q > 1) { D[k + 3] = 0; continue; }
+    const N = inversa([nx, ny, Math.sqrt(1 - q)]);
+    const luz = N[0] * sol[0] + N[1] * sol[1] + N[2] * sol[2];
+    const lat = Math.asin(Math.max(-1, Math.min(1, N[0] * eje[0] + N[1] * eje[1] + N[2] * eje[2]))) / RAD;
+    const lon = Math.atan2(N[0] * v0[0] + N[1] * v0[1] + N[2] * v0[2], N[0] * u0[0] + N[1] * u0[1] + N[2] * u0[2]) / RAD;
+    const dia = Math.max(0, Math.min(1, luz * 6 + 0.5)), lamb = Math.max(0, luz);
+    let c = [55 + 165 * (0.35 + 0.65 * lamb) * dia, 60 + 160 * (0.35 + 0.65 * lamb) * dia, 78 + 140 * (0.35 + 0.65 * lamb) * dia];
+    const rej = Math.abs(lat % 30) < 0.9 || Math.abs(lon % 30) < 0.9 * 1 / Math.max(0.2, Math.cos(lat * RAD));
+    if (rej) c = c.map((v) => v * 0.82);
+    if (Math.abs(lat) < 1.1) c = c.map((v) => v * 0.6);
+    if (Math.abs(lat - LAT) < 2.4) c = a65.map((v, t) => v * (0.45 + 0.55 * dia));
+    const borde = Math.min(1, (1 - Math.sqrt(q)) * r * 1.5);
+    D[k] = c[0]; D[k + 1] = c[1]; D[k + 2] = c[2]; D[k + 3] = 255 * borde;
+  }
+  octx.putImageData(img, 0, 0); ctx.drawImage(off, cx - n / 2, cy - n / 2);
+  return r;
+}
+function draw3D() {
+  const ctx = v1.getContext("2d"), p = params(state.t), e = p.e * EXAG, tinta = css("--text-secondary"), suave = css("--text-muted");
+  ctx.clearRect(0, 0, W1, W1);
+  // rejilla del plano orbital
+  for (let g = -1.4; g <= 1.41; g += 0.35) { linea3d(ctx, [[g, -1.4, 0], [g, 1.4, 0]], css("--grid"), 1); linea3d(ctx, [[-1.4, g, 0], [1.4, g, 0]], css("--grid"), 1); }
+  const anillo = (ee, ww) => { const a = []; for (let l = 0; l <= 360; l += 4) a.push(posOrb(l, ee, ww)); return a; };
+  linea3d(ctx, anillo(HOY.e * EXAG, HOY.w), suave, W1 / 300, [5, 5]);
+  linea3d(ctx, anillo(e, p.w), css("--s1"), W1 / 130);
+  const P = posOrb(lamTierra, e, p.w), eje = [0, Math.sin(p.o * RAD), Math.cos(p.o * RAD)];
+  const peri = posOrb(p.w - 180, e, p.w);
+  linea3d(ctx, [[0, 0, 0], peri], suave, 1, [2, 4]); texto3d(ctx, peri.map((c) => c * 0.5), "perihelio", tinta, 16, 600);
+  [[90, "21 jun"], [270, "21 dic"], [0, "20 mar"], [180, "22 sep"]].forEach(([l, t]) => { if (Math.abs(((lamTierra - l + 540) % 360) - 180) < 25) return; const q = posOrb(l, e, p.w); const [x, y] = proyectar(q); ctx.beginPath(); ctx.arc(x, y, W1 / 110, 0, 7); ctx.fillStyle = tinta; ctx.fill(); texto3d(ctx, q.map((c) => c * 1.2), t, suave, 4); });
+  // Sol y Tierra en orden de profundidad
+  const [sx, sy, sd, ss] = proyectar([0, 0, 0]), [, , td] = proyectar(P);
+  const sol = () => { const R = 0.11 * ss, g = ctx.createRadialGradient(sx, sy, 0, sx, sy, R * 2.6); g.addColorStop(0, "#fff6c8"); g.addColorStop(0.38, "#f6c31a"); g.addColorStop(0.42, "rgba(246,195,26,0.35)"); g.addColorStop(1, "rgba(246,195,26,0)"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, R * 2.6, 0, 7); ctx.fill(); };
+  const tierra = () => {
+    linea3d(ctx, [P.map((c, i) => c - eje[i] * ER * 1.7), P.map((c, i) => c - eje[i] * ER)], css("--text-primary"), W1 / 260);
+    dibujarTierra(ctx, P, eje, p);
+    linea3d(ctx, [P.map((c, i) => c + eje[i] * ER), P.map((c, i) => c + eje[i] * ER * 1.8)], css("--text-primary"), W1 / 200);
+    texto3d(ctx, P.map((c, i) => c + eje[i] * ER * 2.1), "N", tinta, 0, 600);
+  };
+  if (sd > td) { sol(); tierra(); } else { tierra(); sol(); }
+  ctx.font = `${Math.round(W1 / 25)}px system-ui, sans-serif`; ctx.textAlign = "left"; ctx.fillStyle = tinta;
+  const dist = Math.hypot(...posOrb(lamTierra, p.e, p.w));
+  ctx.fillText(`${fechaCorta(lamTierra)} · Tierra a ${dist.toFixed(4)} UA`, W1 * 0.02, W1 * 0.05);
+  ctx.fillStyle = suave; ctx.fillText(`eje: ${p.o.toFixed(2)}° · e ×${EXAG}, Tierra ×1000`, W1 * 0.02, W1 * 0.975);
+}
+const DIAS_MES = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+function anomMedia(lam, e, w) { const nu = (lam - w - 180) * RAD, E = 2 * Math.atan(Math.sqrt((1 - e) / (1 + e)) * Math.tan(nu / 2)); return E - e * Math.sin(E); }
+function diaDelAnio(lam, e, w) { const dM = (((anomMedia(lam, e, w) - anomMedia(0, e, w)) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); return Math.floor(78.5 + (dM / (2 * Math.PI)) * 365.25) % 365; }
+function fechaCorta(l) { const pp = params(state.t); let d = diaDelAnio(l, pp.e, pp.w), m = 0; while (d >= DIAS_MES[m]) d -= DIAS_MES[m++]; return `~${d + 1} ${MESES[m]}`; }
+let pedido = 0; const pedir3d = () => { if (!pedido) pedido = requestAnimationFrame(() => { pedido = 0; draw3D(); }); };
+// arrastre con inercia
+let arrastre = null;
+v1.addEventListener("pointerdown", (ev) => { v1.setPointerCapture(ev.pointerId); arrastre = { x: ev.clientX, y: ev.clientY, t: performance.now() }; cam.vyaw = cam.vpitch = 0; v1.style.cursor = "grabbing"; });
+v1.addEventListener("pointermove", (ev) => {
+  if (!arrastre) return; const dx = ev.clientX - arrastre.x, dy = ev.clientY - arrastre.y, now = performance.now(), dt = Math.max(1, now - arrastre.t);
+  cam.yaw += dx * 0.008; cam.pitch = Math.max(-Math.PI / 2 - 0.25, Math.min(0.25, cam.pitch + dy * 0.008));
+  cam.vyaw = (dx * 0.008) / dt; cam.vpitch = (dy * 0.008) / dt; arrastre = { x: ev.clientX, y: ev.clientY, t: now }; pedir3d();
+});
+const soltar = () => { if (!arrastre) return; arrastre = null; v1.style.cursor = ""; let prev = performance.now();
+  const inercia = (now) => { const dt = now - prev; prev = now; cam.yaw += cam.vyaw * dt; cam.pitch = Math.max(-Math.PI / 2 - 0.25, Math.min(0.25, cam.pitch + cam.vpitch * dt)); cam.vyaw *= 0.92; cam.vpitch *= 0.92; draw3D(); if (Math.abs(cam.vyaw) + Math.abs(cam.vpitch) > 1e-5 && !arrastre) requestAnimationFrame(inercia); };
+  if (!still) requestAnimationFrame(inercia); };
+v1.addEventListener("pointerup", soltar); v1.addEventListener("pointercancel", soltar);
+v1.addEventListener("dblclick", () => { const arriba = Math.abs(cam.pitch) < 0.01 && Math.abs(cam.yaw) < 0.01; cam.yaw = arriba ? cam0.yaw : 0; cam.pitch = arriba ? cam0.pitch : 0; cam.vyaw = cam.vpitch = 0; pedir3d(); });
+document.getElementById("vuelta").addEventListener("click", () => {
+  cancelAnimationFrame(anim3d); const l0 = lamTierra, t0 = performance.now(), dur = still ? 0 : 6000;
+  const paso = (now) => { const u = dur ? Math.min(1, (now - t0) / dur) : 1; lamTierra = l0 + 360 * u; draw3D(); if (u < 1) anim3d = requestAnimationFrame(paso); else { anim3d = 0; lamTierra = l0; draw3D(); } };
+  anim3d = requestAnimationFrame(paso);
+});
+new ResizeObserver(() => { tamano3d(); draw3D(); }).observe(v1);
+tamano3d();
+
+// --- Vista 1b: eje inclinado ---
+const v1b = document.getElementById("v1b"), CX = 180, CY = 75, RT = 52;
+for (let y = 30; y <= 120; y += 22) { el("line", { x1: 8, x2: 100, y1: y, y2: y, stroke: "#f2b705", "stroke-width": 1.5 }, v1b); el("path", { d: `M100,${y} l-7,-4 v8 z`, fill: "#f2b705" }, v1b); }
+el("text", { x: 8, y: 16 }, v1b).textContent = "luz del Sol (21 de junio)";
+el("circle", { cx: CX, cy: CY, r: RT, fill: css("--surface-0"), stroke: css("--text-muted") }, v1b);
+const gEje = el("g", {}, v1b);
+el("line", { x1: CX, x2: CX, y1: CY - RT - 18, y2: CY + RT + 18, stroke: css("--text-primary"), "stroke-width": 1.6 }, gEje);
+el("line", { x1: CX - RT, x2: CX + RT, y1: CY, y2: CY, stroke: css("--text-muted"), "stroke-dasharray": "3 3" }, gEje);
+const y65 = RT * Math.sin(65 * RAD), x65 = RT * Math.cos(65 * RAD);
+el("line", { x1: CX - x65, x2: CX + x65, y1: CY - y65, y2: CY - y65, stroke: css("--s1"), "stroke-width": 2.4 }, gEje);
+el("text", { x: CX + x65 + 6, y: CY - y65 + 4, class: "ink" }, gEje).textContent = "65 °N";
+el("text", { x: CX - RT - 6, y: CY + 4, "text-anchor": "end" }, gEje).textContent = "ecuador";
+const oblTxt = el("text", { x: 296, y: 146, "text-anchor": "end", class: "ink" }, v1b);
+const solTxt = el("text", { x: 4, y: 146, class: "ink" }, v1b);
+
+// --- Vista 2: franjas de tiempo ---
+const v2 = document.getElementById("v2"), W2 = 520, ML = 54, MR = 10, TOP = 8, FH = 52, GAP = 12;
+const xT = (t) => ML + (t / T_MAX) * (W2 - ML - MR);
+const FRANJAS = [
+  { k: "e", nombre: "excentricidad", desde: 1, col: "--s1", get: (t) => params(t).e, fmt: (v) => v.toFixed(4) },
+  { k: "o", nombre: "inclinación (°)", desde: 2, col: "--s1", get: (t) => params(t).o, fmt: (v) => v.toFixed(2) + "°" },
+  { k: "w", nombre: "precesión e·sen ϖ", desde: 3, col: "--s1", get: precIdx, fmt: (v) => fmt(v, 4) },
+  { k: "q", nombre: "insolación 65 °N", desde: 4, col: "--s1", get: (t) => Q[t], fmt: (v) => num(v) + " W/m²", fijo: [420, 570] },
+  { k: "d", nombre: "hielo δ¹⁸O (‰)", desde: 5, col: "--s2", get: (t) => S.d18o[t], fmt: (v) => v.toFixed(2) + " ‰", inv: true },
+  { k: "T", nombre: "ΔT Antártida (°C)", desde: 5, col: "--s2", get: (t) => S.dT[t], fmt: (v) => fmt(v, 1) + " °C" },
+];
+FRANJAS.forEach((f, i) => {
+  f.y0 = TOP + i * (FH + GAP); f.g = el("g", {}, v2);
+  el("rect", { x: ML, y: f.y0, width: W2 - ML - MR, height: FH, fill: "none", stroke: css("--grid") }, f.g);
+  el("text", { x: ML + 4, y: f.y0 + 11, class: "ink" }, f.g).textContent = f.nombre;
+  f.lo = el("text", { x: ML - 4, y: f.y0 + FH, "text-anchor": "end" }, f.g);
+  f.hi = el("text", { x: ML - 4, y: f.y0 + 9, "text-anchor": "end" }, f.g);
+  f.path = el("path", { fill: "none", stroke: css(f.col), "stroke-width": 1.3 }, f.g);
+});
+const baseY = TOP + FRANJAS.length * (FH + GAP);
+[0, 100, 200, 300, 400, 500, 600, 700, 800].forEach((t) => (el("text", { x: xT(t), y: baseY + 10, "text-anchor": "middle" }, v2).textContent = t));
+el("text", { x: (ML + W2 - MR) / 2, y: baseY + 26, "text-anchor": "middle" }, v2).textContent = "miles de años antes del presente (ka)";
+const vacio2 = el("text", { x: (ML + W2) / 2, y: 150, "text-anchor": "middle", class: "ink" }, v2); vacio2.textContent = "Las series aparecen a partir del paso 1.";
+const marcas = [[21, "LGM"], [127, "Eemiano"]].map(([t, n]) => { const g = el("g", {}, v2); el("line", { x1: xT(t), x2: xT(t), y1: TOP, y2: baseY - GAP, stroke: css("--text-muted"), "stroke-dasharray": "2 3" }, g); el("text", { x: xT(t) + 3, y: baseY - GAP - 3 }, g).textContent = n; return g; });
+const cursor = el("line", { y1: TOP - 4, y2: baseY - GAP + 2, stroke: css("--hl"), "stroke-width": 1.5 }, v2);
+const hoverLine = el("line", { y1: TOP, y2: baseY - GAP, stroke: css("--text-muted"), "stroke-width": 1, visibility: "hidden" }, v2);
+function dibujarFranja(f) {
+  const vals = S.t.map(f.get); let lo = Math.min(...vals), hi = Math.max(...vals); if (f.fijo) [lo, hi] = [Math.min(lo, f.fijo[0]), Math.max(hi, f.fijo[1])];
+  const pad = (hi - lo) * 0.08; lo -= pad; hi += pad; f.rango = [lo, hi];
+  const y = (v) => { const u = (v - lo) / (hi - lo); return f.y0 + (f.inv ? u : 1 - u) * FH; };
+  f.y = y; f.path.setAttribute("d", vals.map((v, t) => (t ? "L" : "M") + xT(t).toFixed(1) + "," + y(v).toFixed(1)).join(""));
+  const [a, b] = f.inv ? [hi, lo] : [lo, hi]; f.lo.textContent = f.fmt(a).replace(" W/m²", "").replace(" ‰", "").replace(" °C", ""); f.hi.textContent = f.fmt(b).replace(" W/m²", "").replace(" ‰", "").replace(" °C", "");
+}
+FRANJAS.forEach(dibujarFranja);
+const tDesdeEvento = (ev) => Math.round(Math.min(T_MAX, Math.max(0, ((svgPoint(v2, ev).x - ML) / (W2 - ML - MR)) * T_MAX)));
+v2.addEventListener("mousemove", (ev) => {
+  const t = tDesdeEvento(ev), vis = FRANJAS.filter((f) => pasoActivo() >= f.desde); if (!vis.length) return;
+  hoverLine.setAttribute("x1", xT(t)); hoverLine.setAttribute("x2", xT(t)); hoverLine.setAttribute("visibility", "visible");
+  showTip(ev, `<b>hace ${num(t)} ka</b><br>` + vis.map((f) => `${f.nombre.replace(/ \(.*\)/, "")}: <b>${f.fmt(f.get(t))}</b>`).join("<br>"));
+});
+v2.addEventListener("mouseleave", () => { hoverLine.setAttribute("visibility", "hidden"); hideTip(); });
+v2.addEventListener("click", (ev) => { pausar(); setT(tDesdeEvento(ev)); });
+
+// --- Vista 3: insolación a lo largo del año ---
+const v3 = document.getElementById("v3"), W3 = 300, H3 = 260, m3 = { l: 38, r: 10, t: 10, b: 30 };
+const x3 = (l) => m3.l + (l / 360) * (W3 - m3.l - m3.r), y3 = (v) => H3 - m3.b - (v / 600) * (H3 - m3.t - m3.b);
+[0, 100, 200, 300, 400, 500, 600].forEach((v) => { el("line", { x1: m3.l, x2: W3 - m3.r, y1: y3(v), y2: y3(v), class: v ? "gridline" : "axis" }, v3); el("text", { x: m3.l - 5, y: y3(v) + 4, "text-anchor": "end" }, v3).textContent = v; });
+[[0, "mar"], [90, "jun"], [180, "sep"], [270, "dic"], [360, "mar"]].forEach(([l, n]) => (el("text", { x: x3(l), y: H3 - m3.b + 15, "text-anchor": "middle" }, v3).textContent = n));
+el("text", { x: (m3.l + W3) / 2, y: H3 - 2, "text-anchor": "middle" }, v3).textContent = "posición en la órbita (longitud solar)";
+const LAMS = []; for (let l = 0; l <= 360; l += 2) LAMS.push(l);
+const curva = (p) => LAMS.map((l, i) => (i ? "L" : "M") + x3(l).toFixed(1) + "," + y3(insol(LAT, l, p)).toFixed(1)).join("");
+el("path", { d: curva(HOY), fill: "none", stroke: css("--text-muted"), "stroke-dasharray": "4 3", "stroke-width": 1.3 }, v3);
+const curvaT = el("path", { fill: "none", stroke: css("--s1"), "stroke-width": 2.2 }, v3);
+const ptSol = el("circle", { r: 4, fill: css("--s1") }, v3);
+const lblSol = el("text", { "text-anchor": "middle", class: "ink" }, v3);
+const hov3 = el("line", { y1: m3.t, y2: H3 - m3.b, stroke: css("--text-muted"), visibility: "hidden" }, v3);
+v3.addEventListener("mousemove", (ev) => {
+  const l = Math.round(Math.min(360, Math.max(0, ((svgPoint(v3, ev).x - m3.l) / (W3 - m3.l - m3.r)) * 360)));
+  state.hoverLam = l; hov3.setAttribute("x1", x3(l)); hov3.setAttribute("x2", x3(l)); hov3.setAttribute("visibility", "visible");
+  const a = insol(LAT, l, params(state.t)), b = insol(LAT, l, HOY);
+  showTip(ev, `longitud solar ${l}° (${fechaDe(l)})<br>hace ${num(state.t)} ka: <b>${num(a)} W/m²</b><br>hoy: ${num(b)} W/m²`); renderOrbita();
+});
+v3.addEventListener("mouseleave", () => { state.hoverLam = null; hov3.setAttribute("visibility", "hidden"); hideTip(); renderOrbita(); });
+const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+function fechaDe(l) { const d = (79 + (l / 360) * 365.25) % 365.25; return "~" + MESES[Math.min(11, Math.floor(d / 30.44))] + " (calendario actual)"; }
+
+// --- Vista 4: periodograma ---
+const v4 = document.getElementById("v4"), W4 = 460, H4 = 210, m4 = { l: 34, r: 10, t: 8, b: 30 };
+const x4 = (P) => m4.l + ((P - 10) / 120) * (W4 - m4.l - m4.r), y4 = (v) => H4 - m4.b - v * (H4 - m4.t - m4.b);
+[0, 0.5, 1].forEach((v) => { el("line", { x1: m4.l, x2: W4 - m4.r, y1: y4(v), y2: y4(v), class: v ? "gridline" : "axis" }, v4); el("text", { x: m4.l - 5, y: y4(v) + 4, "text-anchor": "end" }, v4).textContent = v; });
+OBJETIVOS.forEach((o) => { el("line", { x1: x4(o.P), x2: x4(o.P), y1: m4.t, y2: H4 - m4.b, stroke: css("--text-muted"), "stroke-dasharray": "2 3" }, v4); el("text", { x: x4(o.P), y: H4 - m4.b + 14, "text-anchor": "middle", class: "ink" }, v4).textContent = o.P; });
+[60, 80, 120].forEach((P) => (el("text", { x: x4(P), y: H4 - m4.b + 14, "text-anchor": "middle" }, v4).textContent = P));
+el("text", { x: (m4.l + W4) / 2, y: H4 - 2, "text-anchor": "middle" }, v4).textContent = "periodo (miles de años)";
+const pathEsp = (esp) => PERIODOS.map((P, i) => (i ? "L" : "M") + x4(P).toFixed(1) + "," + y4(esp[i]).toFixed(1)).join("");
+el("path", { d: pathEsp(ESP_REG.dT), fill: "none", stroke: css("--s3"), "stroke-width": 1.4 }, v4);
+el("path", { d: pathEsp(ESP_REG.d18o), fill: "none", stroke: css("--s2"), "stroke-width": 2 }, v4);
+const espQ = el("path", { fill: "none", stroke: css("--s1"), "stroke-width": 2 }, v4);
+v4.addEventListener("mousemove", (ev) => { const P = 10 + ((svgPoint(v4, ev).x - m4.l) / (W4 - m4.l - m4.r)) * 120, i = Math.round((Math.min(130, Math.max(10, P)) - 10) * 2); showTip(ev, `periodo <b>${PERIODOS[i]} ka</b><br>insolación: ${ESP_Q[i].toFixed(2)}<br>hielo LR04: ${ESP_REG.d18o[i].toFixed(2)}<br>EPICA: ${ESP_REG.dT[i].toFixed(2)}`); });
+v4.addEventListener("mouseleave", hideTip);
+function renderEspectro() {
+  espQ.setAttribute("d", pathEsp(ESP_Q));
+  const pct = (v) => Math.round(v * 100) + " %";
+  let h = `<tr><th>periodo orbital</th><th class="num">insolación</th><th class="num">hielo LR04</th><th class="num">EPICA</th></tr>`;
+  OBJETIVOS.forEach((o) => { const a = potenciaEn(ESP_Q, o.P), b = potenciaEn(ESP_REG.d18o, o.P), c = potenciaEn(ESP_REG.dT, o.P); h += `<tr><td>${o.P} ka · ${o.n}</td><td class="num${a > 0.5 ? " fuerte" : ""}">${pct(a)}</td><td class="num${b > 0.5 ? " fuerte" : ""}">${pct(b)}</td><td class="num${c > 0.5 ? " fuerte" : ""}">${pct(c)}</td></tr>`; });
+  document.getElementById("tabla-espectro").innerHTML = h;
+}
+
+// --- Vista 5: mapa ---
+const mapa = document.getElementById("mapa"), ctxM = mapa.getContext("2d"), PXM = mapa.width / M.nc;
+function capaMapa() {
+  const v = state.mapVar, c = state.mapCapa;
+  const hoyA = v === "t" ? M.t0 : M.p0, lgmA = v === "t" ? M.tl : M.pl;
+  if (c === "hoy") return { get: (k) => hoyA[k], tipo: "abs" };
+  if (c === "lgm") return { get: (k) => lgmA[k], tipo: "abs" };
+  return { get: (k) => (hoyA[k] === null ? null : hoyA[k] - lgmA[k]), tipo: "delta" };
+}
+function renderMapa() {
+  const capa = capaMapa(), v = state.mapVar;
+  ctxM.fillStyle = css("--surface-0"); ctxM.fillRect(0, 0, mapa.width, mapa.height);
+  let lo, hi;
+  if (capa.tipo === "abs") { [lo, hi] = v === "t" ? [4, 30] : [0, 5500]; }
+  else { const L = v === "t" ? 7 : 2500; [lo, hi] = [-L, L]; }
+  const color = (val) => { const u = (val - lo) / (hi - lo); if (capa.tipo === "abs") return rampAt(v === "t" ? ORANGES : BLUES, u); return rampAt(DIVERG_TO, v === "t" ? u : 1 - u); };
+  CELDAS.forEach((k) => { const val = capa.get(k); if (val === null || Number.isNaN(val)) { ctxM.fillStyle = css("--neutral"); ctxM.fillRect((k % M.nc) * PXM, Math.floor(k / M.nc) * PXM, PXM + 0.5, PXM + 0.5); return; } const [r, g, b] = color(val); ctxM.fillStyle = `rgb(${r},${g},${b})`; ctxM.fillRect((k % M.nc) * PXM, Math.floor(k / M.nc) * PXM, PXM + 0.5, PXM + 0.5); });
+  const stops = capa.tipo === "abs" ? (v === "t" ? ORANGES : BLUES) : v === "t" ? DIVERG_TO : DIVERG_TO.slice().reverse();
+  const u = v === "t" ? " °C" : " mm";
+  const ext = capa.tipo === "abs" ? [num(lo) + u, num(hi) + u] : v === "t" ? ["−7 °C (hoy más frío)", "+7 °C (hoy más cálido)"] : ["−2500 mm (hoy más seco)", "+2500 mm (hoy más lluvioso)"];
+  document.getElementById("rampa").innerHTML = `<span>${ext[0]}</span><span class="bar" style="background:linear-gradient(90deg,${stops.join(",")})"></span><span>${ext[1]}</span>`;
+}
+mapa.addEventListener("mousemove", (ev) => {
+  const r = mapa.getBoundingClientRect(), c = Math.floor(((ev.clientX - r.left) / r.width) * M.nc), f = Math.floor(((ev.clientY - r.top) / r.height) * M.nf), k = f * M.nc + c;
+  if (c < 0 || f < 0 || c >= M.nc || f >= M.nf || M.t0[k] === null) return hideTip();
+  const lon = M.oeste + (c + 0.5) * (M.este - M.oeste) / M.nc, lat = M.norte - (f + 0.5) * (M.norte - M.sur) / M.nf;
+  showTip(ev, `${lat.toFixed(2)}° N, ${Math.abs(lon).toFixed(2)}° O<br>temperatura: hoy <b>${M.t0[k].toFixed(1)}</b> · LGM <b>${M.tl[k].toFixed(1)}</b> °C<br>precipitación: hoy <b>${num(M.p0[k])}</b> · LGM <b>${num(M.pl[k])}</b> mm`);
+});
+mapa.addEventListener("mouseleave", hideTip);
+function renderTablaProductos() {
+  const filas = [
+    ["PaleoClim − PaleoClim (interno)", mean(dPC_T), mean(dPC_P), frac(dPC_P), "calculado aquí", true],
+    ["WorldClim − PaleoClim (mixto)", 3.77, 587, 0.9043, "script de R del repo", false],
+    ["CHELSA − CHELSA (interno)", 1.92, -1935, 0, "script de la práctica", false],
+    ["WorldClim − CHELSA (mixto)", 2.47, -1814, null, "script de la práctica", false],
+  ];
+  let h = `<tr><th>delta (presente − LGM)</th><th class="num">ΔT</th><th class="num">ΔP</th><th class="num">celdas más lluviosas hoy</th></tr>`;
+  filas.forEach(([n, t, p, f, src, on]) => (h += `<tr${on ? ' class="fuerte"' : ""}><td title="${src}">${n}${src.startsWith("script de la") ? " *" : src.startsWith("script de R") ? " †" : ""}</td><td class="num">${fmt(t, 2)} °C</td><td class="num">${fmt(p, 0)} mm</td><td class="num">${f === null ? "—" : Math.round(f * 100) + " %"}</td></tr>`));
+  document.getElementById("tabla-productos").innerHTML = h + `<tr><td colspan="4" class="hint">* Valores de <code>generar_capas_mesoamerica.R</code> (Biogeografía/Macro 2026); las capas de CHELSA a 1 km no van en este repo por tamaño. † Calculado con <code>analisis/delta_lgm_mesoamerica.R</code> (2204 celdas comunes); WorldClim no se incluye aquí porque su licencia no permite redistribuirlo.</td></tr>`;
+}
+function segmento(id, key) { const s = document.getElementById(id); s.addEventListener("click", (ev) => { const b = ev.target.closest("button"); if (!b) return; state[key] = b.dataset.v; s.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); renderMapa(); renderTablaProductos(); }); }
+segmento("seg-var", "mapVar"); segmento("seg-capa", "mapCapa");
+
+// ===== 4. Narración =====
+function story(paso, t) {
+  const p = params(t), q = Q[t], dq = q - Q[0], sol = 90 - LAT + p.o;
+  const ka = `hace ${num(t)} ka`, KA = `Hace ${num(t)} ka`;
+  switch (paso) {
+    case 0: return ["Paso 0 · La órbita de hoy", `Hoy la órbita es casi un círculo (e = ${HOY.e.toFixed(4)}), el eje está inclinado ${HOY.o.toFixed(2)}° y la Tierra pasa más cerca del Sol el 3 de enero. Por eso el verano del hemisferio norte ocurre lejos del Sol: el 21 de junio llegan ${num(Q[0])} W/m² a 65 °N. Ninguno de esos tres números es fijo; los pasos siguientes los liberan uno por uno.`, ""];
+    case 1: return ["Paso 1 · Excentricidad: la forma de la órbita (~100 y ~400 ka)", `${KA} la excentricidad era ${p.e.toFixed(4)} (hoy ${HOY.e.toFixed(4)}). Con la órbita más alargada, la distancia al Sol cambia más entre perihelio y afelio: la diferencia de luz entre los dos extremos del año es de ~${Math.round(((1 + p.e) / (1 - p.e)) ** 2 * 100 - 100)} % (hoy ~${Math.round(((1 + HOY.e) / (1 - HOY.e)) ** 2 * 100 - 100)} %). Ojo: la luz total del año casi no cambia; lo que cambia es cómo se reparte.`, "r = a(1 − e²) / (1 + e·cos ν)  ·  ν = ángulo desde el perihelio"];
+    case 2: return ["Paso 2 · Inclinación: qué tan de frente le da el Sol a los polos (41 ka)", `${KA} el eje estaba inclinado ${p.o.toFixed(2)}° (hoy ${HOY.o.toFixed(2)}°). Al mediodía del 21 de junio el Sol subía ${sol.toFixed(1)}° sobre el horizonte en 65 °N. Más inclinación = veranos más intensos y inviernos más oscuros en las latitudes altas, en los dos hemisferios a la vez.`, "sen δ = sen ε · sen λ   (δ = declinación del Sol, ε = inclinación, λ = posición en la órbita)"];
+    case 3: return ["Paso 3 · Precesión: en qué fecha cae el perihelio (23 y 19 ka)", `El eje gira como un trompo y el perihelio se corre por el calendario. ${KA} el índice de precesión era ${fmt(precIdx(t), 4)} (hoy ${fmt(precIdx(0), 4)}); cuando es negativo, el perihelio cae cerca del verano del norte. Hace 10–11 ka el perihelio caía en julio: veranos boreales fuertes al inicio del Holoceno. Su efecto se multiplica por e: con una órbita casi circular, la precesión casi no importa.`, "índice de precesión = e · sen ϖ   (ϖ = longitud del perihelio)"];
+    case 4: return ["Paso 4 · La suma: la luz de verano a 65 °N", `Las tres piezas se combinan en una sola cuenta: ${ka} llegaban ${num(q)} W/m² a 65 °N el 21 de junio, ${fmt(dq, 0)} respecto a hoy. En los 800 ka varía entre ${num(Math.min(...Q))} y ${num(Math.max(...Q))} W/m². Prueba "mantener como hoy" con cada parámetro: sin precesión la curva pierde casi todo su zigzag rápido; la excentricidad sola casi no mueve nada.`, "Q = (S₀/π) · (1 + e·cos ν)² / (1 − e²)² · (H₀ sen φ sen δ + cos φ cos δ sen H₀)"];
+    case 5: {
+      const a = potenciaEn(ESP_Q, 100), b = potenciaEn(ESP_REG.d18o, 100), c = potenciaEn(ESP_REG.d18o, 41);
+      return ["Paso 5 · El registro: el hielo sí sigue a la órbita… con una sorpresa", `El hielo (LR04) tiene picos a 41 ka (${Math.round(c * 100)} % de su máximo) y un poco a 23 ka, los ritmos de la inclinación y la precesión: es la prueba de Hays, Imbrie y Shackleton (1976). Pero su pico mayor está a ~100 ka (${Math.round(b * 100)} %), y la insolación casi no tiene potencia ahí (${Math.round(a * 100)} %). La excentricidad sola no alcanza: el ciclo de 100 ka lo amplifican el hielo, el CO₂ y el océano. Ese es "el problema de los 100 ka", y sigue abierto.`, ""];
+    }
+    case 6: return ["Paso 6 · El LGM en Mesoamérica: lo que dicen las capas de la práctica", `Hace 21 ka el hielo estaba en su máximo y la Antártida a ${fmt(S.dT[21], 1)} °C de hoy. Con PaleoClim, Mesoamérica estaba ${fmt(-mean(dPC_T), 2)} °C más fría y ${num(Math.abs(mean(dPC_P)))} mm más seca que hoy (en el ${Math.round(frac(dPC_P) * 100)} % de las celdas). Pero CHELSA da lo contrario en la lluvia (LGM ~1900 mm MÁS húmedo), y el lago Petén Itzá estaba alto, no seco (Hodell et al. 2008). La temperatura es robusta; el signo de la lluvia no. Por eso el debate de los refugios sigue abierto.`, "Δ = presente − LGM   ·   cambia entre presente, LGM y cambio, y entre temperatura y precipitación"];
+    default: return ["Paso 7 · Explorar", `Todo está abierto. ${KA}: e = ${p.e.toFixed(4)}, inclinación ${p.o.toFixed(2)}°, ${num(q)} W/m² a 65 °N en junio, hielo ${S.d18o[t].toFixed(2)} ‰, Antártida ${fmt(S.dT[t], 1)} °C. Busca el Eemiano (127 ka): máximo de insolación y mínimo de hielo. Luego ve a 115 ka: la luz de verano cae a ${num(Q[115])} W/m² y comienza a crecer el hielo del último ciclo.`, ""];
+  }
+}
+
+// ===== 5. Render =====
+const pasoActivo = () => state.paso;
+function renderOrbita() {
+  const p = params(state.t);
+  if (state.hoverLam !== null) lamTierra = state.hoverLam; else if (!anim3d) lamTierra = 90;
+  draw3D();
+  gEje.setAttribute("transform", `rotate(${-p.o} ${CX} ${CY})`);
+  oblTxt.textContent = `inclinación ${p.o.toFixed(2)}°`;
+  solTxt.textContent = `Sol al mediodía en 65 °N: ${(90 - LAT + p.o).toFixed(1)}°`;
+}
+function render() {
+  const t = state.t, paso = state.paso, p = params(t);
+  document.getElementById("ctl").value = t;
+  document.getElementById("ctlv").textContent = num(t) + " ka";
+  document.getElementById("m-e").textContent = p.e.toFixed(4);
+  document.getElementById("m-o").textContent = p.o.toFixed(2) + "°";
+  document.getElementById("m-q").textContent = num(Q[t]) + " W/m²";
+  renderOrbita();
+  curvaT.setAttribute("d", curva(p));
+  ptSol.setAttribute("cx", x3(90)); ptSol.setAttribute("cy", y3(Q[t]));
+  lblSol.setAttribute("x", x3(90)); lblSol.setAttribute("y", y3(Q[t]) - 9); lblSol.textContent = num(Q[t]);
+  FRANJAS.forEach((f) => f.g.setAttribute("visibility", paso >= f.desde ? "visible" : "hidden"));
+  vacio2.setAttribute("visibility", paso >= 1 ? "hidden" : "visible");
+  marcas.forEach((g) => g.setAttribute("visibility", paso >= 5 ? "visible" : "hidden"));
+  cursor.setAttribute("x1", xT(t)); cursor.setAttribute("x2", xT(t));
+  document.getElementById("congelar").style.display = paso >= 4 ? "flex" : "none";
+  document.querySelectorAll("[data-desde]").forEach((c) => c.classList.toggle("bloqueado", paso < +c.dataset.desde));
+  document.querySelectorAll("#pasos button").forEach((b, i) => b.classList.toggle("on", i === paso));
+  const [h, txt, eq] = story(paso, t);
+  document.getElementById("st-h").textContent = h;
+  document.getElementById("st-p").textContent = txt;
+  document.getElementById("st-eq").textContent = eq;
+  document.getElementById("st-eq").style.display = eq ? "block" : "none";
+}
+
+// ===== 6. Controles =====
+const slider = document.getElementById("ctl");
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let anim = 0, corriendo = false;
+const btnPlay = document.getElementById("play");
+function pausar() { cancelAnimationFrame(anim); corriendo = false; btnPlay.textContent = "▶ Recorrer el tiempo"; }
+function setT(t) { state.t = Math.round(Math.min(T_MAX, Math.max(0, t))); render(); }
+function recorrer() {
+  if (corriendo) return pausar();
+  if (state.t >= T_MAX) setT(0);
+  if (still) return setT(T_MAX);
+  corriendo = true; btnPlay.textContent = "❚❚ Pausa";
+  let prev = performance.now(), acc = state.t;
+  const paso = (now) => { acc += ((now - prev) / 1000) * 30; prev = now; setT(acc); if (state.t < T_MAX && corriendo) anim = requestAnimationFrame(paso); else pausar(); };
+  anim = requestAnimationFrame(paso);
+}
+function animarA(target) {
+  pausar(); if (still) return setT(target);
+  const a = state.t, t0 = performance.now(), dur = 700;
+  const paso = (now) => { const u = Math.min(1, (now - t0) / dur), k = u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2; setT(a + (target - a) * k); if (u < 1) anim = requestAnimationFrame(paso); };
+  anim = requestAnimationFrame(paso);
+}
+btnPlay.addEventListener("click", recorrer);
+document.getElementById("reset").addEventListener("click", () => animarA(0));
+slider.addEventListener("input", () => { pausar(); setT(+slider.value); });
+function irPaso(i) { state.paso = i; if (i === 6) animarA(21); render(); }
+const cont = document.getElementById("pasos");
+PASOS.forEach((n, i) => { const b = document.createElement("button"); b.textContent = n; b.addEventListener("click", () => irPaso(i)); cont.appendChild(b); });
+document.getElementById("congelar").addEventListener("change", (ev) => { congelado[ev.target.dataset.k] = ev.target.checked; recalcQ(); ESP_Q = espectro(Q); FRANJAS.forEach(dibujarFranja); renderEspectro(); render(); });
+
+// #s=N abre en el paso N (fin = último); #t=K fija el tiempo (lo usa capturar.sh).
+const h = new URLSearchParams(location.hash.slice(1)), sh = h.get("s");
+state.paso = sh === null ? 0 : sh === "fin" ? PASOS.length - 1 : Math.min(PASOS.length - 1, Math.max(0, +sh));
+state.t = h.get("t") !== null ? Math.min(T_MAX, Math.max(0, +h.get("t"))) : state.paso === 6 ? 21 : state.paso === 0 ? 0 : 10;
+renderEspectro(); renderMapa(); renderTablaProductos(); render();
+</script>
+</body>
+</html>
